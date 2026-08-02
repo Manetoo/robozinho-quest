@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Print Geek BR - Jogo de Desconto</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #121212; overflow: hidden;
+            font-family: 'Courier New', Courier, monospace; touch-action: none;
+        }
+
+        #game-container {
+            position: relative; width: 100vw; height: 100vh; max-width: 600px;
+            margin: 0 auto; background-color: #3a3a3a; overflow: hidden;
+            border-left: 5px solid #222; border-right: 5px solid #222;
+        }
+
+        .z-axis { position: absolute; top: 0; width: 15px; height: 100%; background: linear-gradient(90deg, #888, #aaa, #888); z-index: 1; }
+        .z-axis.left { left: 0; border-right: 2px solid #555; }
+        .z-axis.right { right: 0; border-left: 2px solid #555; }
+        #x-axis { position: absolute; top: 40px; width: 100%; height: 25px; background: linear-gradient(180deg, #999, #777); border-bottom: 2px solid #444; z-index: 2; }
+        #toolhead {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            width: 60px; height: 70px; background-color: #e6e6e6; border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3); border: 2px solid #555; z-index: 3;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .toolhead-fan { width: 30px; height: 30px; background-color: #222; border-radius: 50%; margin-top: 10px; border: 2px solid #444; }
+        .nozzle { position: absolute; bottom: -12px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 12px solid #d4af37; }
+        .ptfe-tubes { position: absolute; top: -20px; display: flex; gap: 2px; }
+        .ptfe-tube { width: 6px; height: 20px; background-color: rgba(255,255,255,0.7); border: 1px solid #999; border-radius: 3px 3px 0 0; }
+        #print-bed {
+            position: absolute; bottom: 0; width: 100%; height: 25%; background-color: #2c2515;
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="1.5" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23n)" opacity="0.15"/></svg>');
+            border-top: 4px solid #d4af37; transition: background-color 0.5s; z-index: 2;
+        }
+        #print-bed::after {
+            content: ''; position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+            width: 80%; height: 70%; border: 2px dashed rgba(212,175,55,0.4); border-radius: 5px; pointer-events: none;
+        }
+        #print-bed::before { content: ''; position: absolute; bottom: 10px; left: 10%; width: 80%; height: 2px; background-color: rgba(212,175,55,0.3); }
+
+        #robozinho {
+            position: absolute; bottom: 8%; left: 50%; transform: translateX(-50%);
+            width: 40px; height: 70px; z-index: 5; transition: left 0.1s linear;
+        }
+        
+        .robo-container { display: flex; flex-direction: column; align-items: center; position: relative; width: 40px; height: 70px; }
+        .robo-head { width: 22px; height: 22px; background-color: #fff; border: 2px solid #333; border-radius: 4px; position: relative; margin-bottom: 2px; box-sizing:border-box;}
+        .robo-head::before, .robo-head::after { content: ''; position: absolute; top: 4px; width: 4px; height: 4px; background-color: #333; border-radius: 50%; }
+        .robo-head::before { left: 3px; } .robo-head::after { right: 3px; }
+        .robo-torso { width: 18px; height: 26px; background-color: #fff; border: 2px solid #333; border-radius: 3px; position: relative; box-sizing:border-box;}
+        .robo-arm { position: absolute; top: 28px; width: 8px; height: 24px; background-color: #fff; border: 2px solid #333; border-radius: 4px; box-sizing:border-box;}
+        .robo-arm.left { left: 0; transform: rotate(15deg); }
+        .robo-arm.right { right: 0; transform: rotate(-15deg); }
+        .robo-leg { width: 8px; height: 20px; background-color: #fff; border: 2px solid #333; border-radius: 4px; position: absolute; bottom: 0; box-sizing:border-box;}
+        .robo-leg.left { left: 8px; } .robo-leg.right { right: 8px; }
+        .joint { width: 10px; height: 4px; background-color: #333; margin: 0 auto; box-sizing:border-box;}
+
+        .falling-item { position: absolute; top: 80px; border-radius: 6px; z-index: 4; }
+        .filamento-comum { width: 6px; height: 35px; background-color: #fff; border: 1px solid #999; }
+        .filamento-incomum { width: 6px; height: 35px; background-color: #33ccff; border: 1px solid #117799; }
+        .filamento-raro { width: 6px; height: 35px; background-color: #ff3333; border: 1px solid #991111; }
+        .filamento-especial { width: 6px; height: 35px; background-color: #ffcc00; border: 1px solid #997700; box-shadow: 0 0 5px #ffcc00; }
+        .purga {
+            width: 25px; height: 28px; background-color: #555;
+            border-radius: 50% 40% 60% 30% / 40% 60% 30% 50%;
+            border: 2px solid #222; box-shadow: inset -3px -4px 5px rgba(0,0,0,0.5);
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        #ui-layer { position: absolute; top: 0; width: 100%; padding: 10px; box-sizing: border-box; display: flex; justify-content: space-between; pointer-events: none; z-index: 10; font-weight: bold; }
+        .score-box { font-size: 18px; color: #00ffc8; text-shadow: 1px 1px 2px #000; }
+        
+        .vidas-container { display: flex; flex-direction: column; align-items: flex-end; }
+        .vidas-texto { font-size: 14px; color: #fff; text-shadow: 1px 1px 2px #000; margin-bottom: 5px; }
+        .vidas-icones { display: flex; gap: 8px; }
+        
+        .life-wrapper { position: relative; width: 20px; height: 35px; }
+        .mini-robo-base { position: absolute; top:0; left:0; transform: scale(0.5); transform-origin: top left; opacity: 0.3; filter: grayscale(100%); transition: opacity 0.3s; }
+        .mini-robo-fill { 
+            position: absolute; top:0; left:0; transform: scale(0.5); transform-origin: top left; 
+            clip-path: inset(100% 0 0 0); transition: clip-path 0.2s linear;
+        }
+        .fill-color .robo-head, .fill-color .robo-torso, .fill-color .robo-arm, .fill-color .robo-leg { 
+            background-color: var(--vida-cor, #00ffc8); border-color: #000;
+        }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.9); display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; text-align: center; z-index: 20; padding: 20px; box-sizing: border-box;
+        }
+        .hidden { display: none !important; }
+        button {
+            margin-top: 15px; padding: 12px 25px; font-size: 16px; background-color: #00ffc8; color: #000; border: none;
+            border-radius: 5px; cursor: pointer; font-weight: bold; text-transform: uppercase; box-shadow: 0 4px 0 #00aa88;
+            width: 80%; max-width: 300px;
+        }
+        button:active { transform: translateY(4px); box-shadow: none; }
+        .btn-danger { background-color: #ff3366; box-shadow: 0 4px 0 #cc0033; color: white;}
+        
+        .cupom-texto { font-size: 24px; color: #ffcc00; margin: 15px 0; background: #222; padding: 10px; border: 2px dashed #ffcc00; }
+        .mesa-quente { border-top: 4px solid #ff3333 !important; background-color: #5c1a1a !important; }
+        .mesa-fria { border-top: 4px solid #33ccff !important; background-color: #1a4d5c !important; }
+        #aviso-fase {
+            position: absolute; top: 30%; width: 100%; text-align: center; font-size: 20px; font-weight: bold; color: #fff;
+            text-shadow: 0 0 5px red; opacity: 0; transition: opacity 0.5s; z-index: 15; pointer-events: none;
+        }
+
+        #intro-anim-container {
+            width: 150px; height: 120px; position: relative; margin: 10px auto; 
+            border-bottom: 4px solid #d4af37; background: #2c2515; overflow: hidden; border-radius: 8px;
+        }
+        #intro-robo-anim { position: absolute; bottom: 0; left: 10px; animation: moveRobo 2.5s infinite alternate ease-in-out; }
+        #intro-fila-anim {
+            position: absolute; top: -30px; left: 50%; width: 6px; height: 20px; background: #00ffc8; 
+            animation: fallFila 1.25s infinite linear; border-radius: 2px;
+        }
+        @keyframes moveRobo { 0% { left: 10px; } 100% { left: 90px; } }
+        @keyframes fallFila { 0% { top: -30px; } 100% { top: 120px; } }
+
+        .loja-title { color: #fff; font-size: 28px; margin-bottom: 5px; text-shadow: 2px 2px 0px #d4af37; letter-spacing: 1px;}
+        .subtitle { color: #00ffc8; font-size: 18px; margin-top: 0; margin-bottom: 20px; background: #222; padding: 5px 15px; border-radius: 15px;}
+    
+        .progress-wrap { width: 150px; height: 7px; margin-top: 5px; background: #222; border: 1px solid #555; border-radius: 10px; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: #00ffc8; transition: width .2s ease; }
+        #next-reward { font-size: 10px; color: #ddd; margin-top: 3px; text-shadow: 1px 1px 2px #000; }
+        .sound-btn { position: absolute; top: 2px; left: 2px; width: 36px; height: 36px; margin: 0; padding: 0; background: rgba(0,0,0,.55); color: #fff; border: 1px solid #666; box-shadow: none; border-radius: 50%; font-size: 17px; pointer-events: auto; z-index: 30; }
+        #feedback { position:absolute; left:50%; top:19%; transform:translate(-50%,-50%) scale(.8); opacity:0; z-index:16; pointer-events:none; font-size:26px; font-weight:bold; text-shadow:0 2px 4px #000; transition:opacity .18s, transform .18s; white-space:nowrap; }
+        #feedback.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+        #touch-controls { position:absolute; bottom:3%; left:0; width:100%; display:flex; justify-content:space-between; padding:0 18px; box-sizing:border-box; z-index:12; pointer-events:none; }
+        .touch-btn { width:64px; height:54px; margin:0; padding:0; border-radius:14px; opacity:.55; background:rgba(0,0,0,.55); color:#fff; border:1px solid #aaa; box-shadow:0 3px 0 #111; pointer-events:auto; font-size:22px; touch-action:none; }
+        .touch-btn:active { transform:translateY(3px); box-shadow:none; }
+        .shake { animation: shake .22s linear; }
+        @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+        .flash-good { animation: flashGood .35s ease-out; }
+        @keyframes flashGood { 0%{filter:brightness(1)} 50%{filter:brightness(2)} 100%{filter:brightness(1)} }
+        .particle { position:absolute; width:6px; height:6px; border-radius:50%; pointer-events:none; z-index:14; animation: particle .55s ease-out forwards; }
+        @keyframes particle { to { transform:translate(var(--dx),var(--dy)) scale(.1); opacity:0; } }
+        .copy-btn { margin-top: 8px; width:auto; max-width:none; padding:8px 14px; font-size:12px; }
+        @media (min-width: 700px) {
+            #touch-controls { opacity:.65; }
+        }
+        @media (max-width: 420px) {
+            .loja-title { font-size:23px; }
+            .subtitle { font-size:15px; }
+            #next-reward { font-size:9px; }
+            .progress-wrap { width:110px; }
+            .touch-btn { width:58px; height:48px; }
+        }
+
+
+        /* V9 — mobile-first polish */
+        :root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
+        #game-container { max-width: 600px; height: 100dvh; min-height: 480px; }
+        #ui-layer { padding: max(10px, env(safe-area-inset-top, 0px)) 10px 10px; }
+        #touch-controls { bottom: calc(2.5% + var(--safe-bottom)); }
+        .mobile-hint { display:none; }
+        .combo-box { position:absolute; top:72px; left:50%; transform:translateX(-50%) scale(.8); opacity:0; z-index:11; pointer-events:none; font-weight:bold; text-align:center; transition:.18s; }
+        .combo-box.show { opacity:1; transform:translateX(-50%) scale(1); }
+        #combo-number { font-size:26px; color:#ffcc00; text-shadow:0 2px 5px #000; }
+        #combo-label { font-size:10px; color:#fff; }
+        #pause-btn { position:absolute; top:8px; right:8px; width:38px; height:38px; margin:0; padding:0; z-index:30; pointer-events:auto; background:rgba(0,0,0,.55); color:#fff; border:1px solid #777; box-shadow:none; border-radius:50%; font-size:16px; }
+        #pause-screen { background:rgba(0,0,0,.78); z-index:25; }
+        .mobile-hint { color:#bbb; font-size:11px; margin-top:8px; }
+        .reward-card { width:min(90%, 330px); box-sizing:border-box; background:linear-gradient(180deg,#252525,#171717); border:1px solid #555; border-radius:14px; padding:16px; box-shadow:0 8px 25px rgba(0,0,0,.4); }
+        .reward-card .reward-row { display:flex; justify-content:space-between; align-items:center; padding:10px 4px; border-bottom:1px solid #3b3b3b; }
+        .reward-card .reward-row:last-child { border-bottom:0; }
+        .reward-lock { opacity:.55; }
+        .reward-icon { font-size:22px; width:32px; }
+        .reward-points { font-weight:bold; }
+        .reward-discount { color:#00ffc8; font-weight:bold; }
+        .decision-title { font-size:25px; margin:4px 0 10px; }
+        .risk-meter { width:100%; height:8px; background:#333; border-radius:10px; overflow:hidden; margin:8px 0 12px; }
+        .risk-meter > div { width:45%; height:100%; background:#ff3366; }
+        .coupon-code-big { font-size:22px; letter-spacing:2px; word-break:break-word; }
+        @media (max-width: 600px) {
+            body,html { background:#050505; }
+            #game-container { width:100vw; border:0; }
+            .score-box { font-size:16px; }
+            .progress-wrap { width:130px; }
+            #next-reward { max-width:140px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+            #touch-controls { padding:0 12px; }
+            .touch-btn { width:72px; height:58px; opacity:.62; border-radius:18px; }
+            .mobile-hint { display:block; }
+            .overlay { padding:16px; overflow-y:auto; justify-content:flex-start; padding-top:calc(7vh + env(safe-area-inset-top,0px)); }
+            .overlay button { min-height:50px; font-size:15px; }
+            #story-screen { justify-content:center; padding-top:20px; }
+            #intro-anim-container { transform:scale(.9); margin:4px auto; }
+        }
+        @media (max-height: 620px) and (max-width:600px) {
+            .overlay { padding-top:8px; }
+            .loja-title { font-size:20px; }
+            .subtitle { margin-bottom:7px; }
+            #intro-anim-container { height:85px; transform:scale(.7); margin:-4px auto; }
+            .overlay > div[style*="background"] { padding:9px !important; font-size:12px !important; }
+            .overlay button { margin-top:8px; min-height:44px; }
+        }
+
+</style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui-layer">
+        <div class="score-box">
+            SCORE: <span id="score-display">0</span>
+            <div class="progress-wrap"><div id="progress-bar"></div></div>
+            <div id="next-reward">Próximo: 500 pts • 5% OFF</div>
+        </div>
+        <button id="btn-sound" class="sound-btn" aria-label="Ativar ou desativar som">🔊</button>
+        <div class="vidas-container">
+            <div class="vidas-texto">VIDAS EXTRAS</div>
+            <div class="vidas-icones" id="vidas-icones-container"></div>
+        </div>
+    </div>
+    
+    <div id="aviso-fase"></div>
+    <div id="combo-box" class="combo-box"><div id="combo-number">x1</div><div id="combo-label">COMBO</div></div>
+    <button id="pause-btn" aria-label="Pausar">Ⅱ</button>
+    <div id="feedback"></div>
+    <div id="touch-controls" aria-label="Controles">
+        <button id="touch-left" class="touch-btn" aria-label="Mover para esquerda">◀</button>
+        <button id="touch-right" class="touch-btn" aria-label="Mover para direita">▶</button>
+    </div>
+
+    <div class="z-axis left"></div><div class="z-axis right"></div><div id="x-axis"></div>
+    
+    <div id="toolhead">
+        <div class="ptfe-tubes"><div class="ptfe-tube"></div><div class="ptfe-tube"></div><div class="ptfe-tube"></div><div class="ptfe-tube"></div></div>
+        <div class="toolhead-fan"></div>
+        <div class="nozzle"></div>
+    </div>
+
+    <div id="print-bed"></div>
+    
+    <div id="robozinho">
+        <div class="robo-container">
+            <div class="robo-head"></div><div class="joint"></div>
+            <div class="robo-torso"></div>
+            <div class="robo-arm left"></div><div class="robo-arm right"></div>
+            <div class="robo-leg left"></div><div class="robo-leg right"></div>
+        </div>
+    </div>
+
+    <div id="story-screen" class="overlay">
+        <h1 class="loja-title">3D PRINT GEEK BR</h1>
+        <h2 class="subtitle">JOGO DE DESCONTO</h2>
+        <div id="menu-music-status" style="font-size:11px;color:#aaa;margin:-10px 0 8px;">♫ Música do menu ligada</div>
+        
+        <div id="intro-anim-container">
+            <div id="intro-fila-anim"></div>
+            <div id="intro-robo-anim">
+                <div class="robo-container" style="transform: scale(0.8); transform-origin: bottom center;">
+                    <div class="robo-head"></div><div class="joint"></div><div class="robo-torso"></div>
+                    <div class="robo-arm left"></div><div class="robo-arm right"></div>
+                    <div class="robo-leg left"></div><div class="robo-leg right"></div>
+                </div>
+            </div>
+        </div>
+
+        <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; font-size: 14px; line-height: 1.5; max-width: 400px; text-align: left;">
+            <p>A produção de <strong>Robozinhos</strong> está a todo vapor na impressora 3D!</p>
+            <p>Ajude a coletar os restos de filamentos. A cada <strong>10 filamentos</strong>, você monta um Robozinho reserva!</p>
+            <p style="color: #ff5555; margin-bottom: 0;">⚠️ <strong>REGRA DE OURO:</strong> Desvie das purgas! Se você bater sem vidas extras, a impressão falha e você <strong>perde o seu cupom!</strong> É tudo ou nada!</p>
+        </div>
+        <button id="btn-menu-music" style="margin-top:8px;background:#222;color:#00ffc8;border:1px solid #00ffc8;box-shadow:none;">♫ DESLIGAR MÚSICA</button>
+        <button id="btn-next">ENTENDI</button>
+    </div>
+
+    <div id="start-screen" class="overlay hidden">
+        <h2 style="color: #00ffc8;">RECOMPENSAS DA LOJA</h2>
+        <div class="reward-card">
+            <div class="reward-row"><span class="reward-icon">🎯</span><span class="reward-points">500 pts</span><span class="reward-discount">5% OFF</span></div>
+            <div class="reward-row"><span class="reward-icon">🔥</span><span class="reward-points">1.200 pts</span><span class="reward-discount">10% OFF</span></div>
+            <div class="reward-row"><span class="reward-icon">❄️</span><span class="reward-points">2.000 pts</span><span class="reward-discount">15% OFF</span></div>
+        </div>
+        <p style="font-size: 14px;">Deslize ou segure ◀ ▶ para mover o Robozinho.</p>
+        <div class="mobile-hint">No computador: use ← → ou A/D.</div>
+        <button id="btn-start">INICIAR IMPRESSÃO</button>
+    </div>
+
+    <div id="checkpoint-screen" class="overlay hidden">
+        <h2 style="color: #00ffc8;">OBJETIVO ALCANÇADO!</h2>
+        <p>Você atingiu <strong id="checkpoint-score">500</strong> pontos!</p>
+        <div style="background: #222; padding: 15px; border-radius: 8px; margin: 10px 0;">
+            <p style="margin: 0;">Cupom Desbloqueado:</p>
+            <h3 style="color: #ffcc00; margin: 5px 0; font-size: 24px;" id="checkpoint-discount">5% OFF</h3>
+        </div>
+        
+        <div id="checkpoint-warning" style="background: rgba(255,150,0,0.2); border: 1px solid #ff9900; color: #ffcc00; padding: 10px; border-radius: 5px; font-size: 13px; margin: 10px 20px;">
+        </div>
+
+        <div class="risk-meter"><div></div></div><p style="font-size: 14px; padding: 0 20px;">Você quer pegar seu prêmio agora ou arriscar continuar para ganhar um desconto maior? <br><br><span style="color:#ff3366">Se continuar e morrer, você perde este cupom!</span></p>
+        
+        <button id="btn-pegar-cupom">PEGAR CUPOM AGORA</button>
+        <button id="btn-continuar" class="btn-danger">ARRISCAR E CONTINUAR</button>
+    </div>
+
+    <div id="pause-screen" class="overlay hidden">
+        <h2 style="color:#00ffc8;">JOGO PAUSADO</h2>
+        <p>Respire. Sua pontuação está segura.</p>
+        <button id="btn-resume">CONTINUAR</button>
+        <button id="btn-quit" class="btn-danger">SAIR DA PARTIDA</button>
+    </div>
+
+    <div id="end-screen" class="overlay hidden">
+        <h2 id="end-title">FALHA NA IMPRESSÃO</h2>
+        <p>Pontuação: <span id="final-score">0</span></p>
+        
+        <div id="recompensa-container" class="hidden">
+            <p>Parabéns! Você resgatou:</p>
+            <div id="desconto-valor" style="font-size: 20px; font-weight: bold; color: #00ffc8;">10% de Desconto</div>
+            <div class="cupom-texto">CUPOM: <span id="codigo-cupom">---</span></div>
+            <p style="font-size: 12px;">Use este código na nossa loja da Shopee!</p>
+<button id="btn-copy" class="copy-btn">COPIAR CUPOM</button>
+        </div>
+        
+        <div id="derrota-container" class="hidden">
+            <p style="color: #ff3366; font-size: 16px; padding: 0 20px;">Você arriscou e bateu na purga! A impressão falhou e o cupom foi perdido.</p>
+        </div>
+
+        <button id="btn-restart">TENTE NOVAMENTE</button>
+    </div>
+</div>
+
+<script>
+    const roboHTML = '<div class="robo-container"><div class="robo-head"></div><div class="joint"></div><div class="robo-torso"></div><div class="robo-arm left"></div><div class="robo-arm right"></div><div class="robo-leg left"></div><div class="robo-leg right"></div></div>';
+    const vidasContainer = document.getElementById('vidas-icones-container');
+    const MAX_VIDAS = 3;
+    for(let i=1; i<=MAX_VIDAS; i++) {
+        vidasContainer.innerHTML += '<div class="life-wrapper" id="life-'+i+'"><div class="mini-robo-base">'+roboHTML+'</div><div class="mini-robo-fill fill-color" id="fill-'+i+'" style="--vida-cor: #00ffc8;">'+roboHTML+'</div></div>';
+    }
+
+    let audioCtx;
+    let bgMusicTimer;
+
+    function initAudio() {
+        if (!audioCtx) { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, type, duration, vol=0.1) {
+        if(!audioCtx || !soundEnabled) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+
+    let menuMusicTimer = null;
+    let menuMusicOn = true;
+    let menuStep = 0;
+
+    // Música simples criada pelo próprio jogo: não depende de arquivo externo.
+    // Assim funciona também quando o HTML é aberto diretamente no celular.
+    const menuMelody = [
+        [261.63, .18], [329.63, .18], [392.00, .24], [329.63, .18],
+        [293.66, .18], [349.23, .18], [440.00, .28], [392.00, .22],
+        [261.63, .18], [329.63, .18], [392.00, .24], [523.25, .30]
+    ];
+
+    function playMenuNote(freq, duration, when) {
+        if (!audioCtx || !menuMusicOn || !soundEnabled) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const now = when ?? audioCtx.currentTime;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.035, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + .03);
+    }
+
+    function startMenuMusic() {
+        if (!audioCtx || !menuMusicOn || !soundEnabled) return;
+        stopMenuMusic();
+        const beat = .22;
+        menuMelody.forEach((n, i) => playMenuNote(n[0], n[1], audioCtx.currentTime + i * beat));
+        menuMusicTimer = setTimeout(startMenuMusic, menuMelody.length * beat * 1000 + 500);
+    }
+
+    function stopMenuMusic() {
+        if (menuMusicTimer) {
+            clearTimeout(menuMusicTimer);
+            menuMusicTimer = null;
+        }
+    }
+
+    function updateMenuMusicButton() {
+        const btn = document.getElementById('btn-menu-music');
+        const status = document.getElementById('menu-music-status');
+        if (!btn || !status) return;
+        btn.innerText = menuMusicOn ? '♫ DESLIGAR MÚSICA' : '♫ LIGAR MÚSICA';
+        status.innerText = menuMusicOn ? '♫ Música do menu ligada' : '♫ Música do menu desligada';
+    }
+
+    function scheduleGameMusic() {
+        if(!isPlaying) {
+            bgMusicTimer = setTimeout(scheduleGameMusic, 500);
+            return;
+        }
+        let time = audioCtx.currentTime;
+        let tick = 0.2; 
+        let vol = 0.02; 
+
+        // tumtumtummmmm (3 notas, ultima longa)
+        playToneScheduled(200, time, 0.1, vol, 'square');
+        playToneScheduled(200, time + tick, 0.1, vol, 'square');
+        playToneScheduled(200, time + tick*2, 0.4, vol, 'square');
+
+        // tum tum tum tummmmm (4 notas, ultima longa)
+        playToneScheduled(150, time + tick*6, 0.1, vol, 'square');
+        playToneScheduled(150, time + tick*7, 0.1, vol, 'square');
+        playToneScheduled(150, time + tick*8, 0.1, vol, 'square');
+        playToneScheduled(150, time + tick*9, 0.4, vol, 'square');
+
+        bgMusicTimer = setTimeout(scheduleGameMusic, tick*14 * 1000);
+    }
+
+    function playToneScheduled(f, t, dur, vol, type='square') {
+        if(!audioCtx || !soundEnabled) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + dur);
+    }
+
+    function soundCollect() { playTone(800, 'sine', 0.1, 0.05); setTimeout(()=>playTone(1200, 'sine', 0.1, 0.05), 80); }
+    function soundHit() { playTone(150, 'sawtooth', 0.4, 0.2); setTimeout(()=>playTone(100, 'sawtooth', 0.4, 0.2), 150); }
+    function soundLifeUp() { playTone(400, 'square', 0.1, 0.05); setTimeout(()=>playTone(600, 'square', 0.1, 0.05), 100); setTimeout(()=>playTone(800, 'square', 0.2, 0.05), 200); }
+    function soundPhase() { playTone(300, 'triangle', 0.5, 0.1); setTimeout(()=>playTone(450, 'triangle', 0.5, 0.1), 300); }
+    function soundCheckpoint() { playTone(500, 'sine', 0.1, 0.1); setTimeout(()=>playTone(700, 'sine', 0.3, 0.1), 150); }
+
+    let GAME_HEIGHT = document.getElementById('game-container').clientHeight;
+    const robozinho = document.getElementById('robozinho');
+    const toolhead = document.getElementById('toolhead');
+    const scoreDisplay = document.getElementById('score-display');
+    const avisoFase = document.getElementById('aviso-fase');
+    const progressBar = document.getElementById('progress-bar');
+    const nextReward = document.getElementById('next-reward');
+    const feedback = document.getElementById('feedback');
+    const btnSound = document.getElementById('btn-sound');
+    const pauseBtn = document.getElementById('pause-btn');
+    const pauseScreen = document.getElementById('pause-screen');
+    const comboBox = document.getElementById('combo-box');
+    const comboNumber = document.getElementById('combo-number');
+    const gameContainer = document.getElementById('game-container');
+    
+    const storyScreen = document.getElementById('story-screen');
+    const startScreen = document.getElementById('start-screen');
+    const checkpointScreen = document.getElementById('checkpoint-screen');
+    const endScreen = document.getElementById('end-screen');
+    
+    let score = 0, gameLoop, spawnLoop, isPlaying = false, currentFase = 1;
+    let roboPos = 50, moveSpeed = 4, itemSpeed = 3, spawnRate = 800;
+    let moveLeft = false, moveRight = false;
+    let vidasExtras = 0, filamentosParaVida = 0; const META_FILAMENTOS = 10; 
+    
+    let passed500 = false;
+    let passed1200 = false;
+    let soundEnabled = true;
+    let inputSource = null;
+    let combo = 0, comboTimer = null, pausedByUser = false;
+    let currentDiscountOffer = '';
+    let currentCodeOffer = '';
+
+    const itemTypes = [
+        { type: 'filamento-comum', points: 10, weight: 60, color: '#ffffff' },
+        { type: 'filamento-incomum', points: 20, weight: 20, color: '#33ccff' },
+        { type: 'filamento-raro', points: 30, weight: 10, color: '#ff3333' },
+        { type: 'filamento-especial', points: 50, weight: 5, color: '#ffcc00' },
+        { type: 'purga', points: -1, weight: 15, color: '#555555' }
+    ];
+
+
+    pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); pauseGame(true); });
+    document.getElementById('btn-resume').addEventListener('click', resumeFromPause);
+    document.getElementById('btn-quit').addEventListener('click', () => {
+        pauseScreen.classList.add('hidden');
+        isPlaying = false;
+        startScreen.classList.remove('hidden');
+        initAudio();
+        startMenuMusic();
+    });
+
+
+    document.getElementById('btn-menu-music').addEventListener('click', (e) => {
+        e.stopPropagation();
+        initAudio();
+        menuMusicOn = !menuMusicOn;
+        updateMenuMusicButton();
+        if (menuMusicOn) startMenuMusic();
+        else stopMenuMusic();
+    });
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+        initAudio();
+        startMenuMusic();
+        storyScreen.classList.add('hidden');
+        startScreen.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+        stopMenuMusic();
+        initGame();
+        if(bgMusicTimer) clearTimeout(bgMusicTimer);
+        scheduleGameMusic();
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', () => {
+        stopMenuMusic();
+        initGame();
+    });
+
+    document.getElementById('btn-pegar-cupom').addEventListener('click', () => {
+        if(isPlaying) return;
+        checkpointScreen.classList.add('hidden');
+        winGame(currentDiscountOffer, currentCodeOffer);
+    });
+
+    document.getElementById('btn-continuar').addEventListener('click', () => {
+        if(isPlaying) return;
+        checkpointScreen.classList.add('hidden');
+        resumeGame();
+    });
+
+    function handleInput(clientX) {
+        const rect = gameContainer.getBoundingClientRect();
+        if ((clientX - rect.left) < rect.width / 2) { moveLeft = true; moveRight = false; } 
+        else { moveRight = true; moveLeft = false; }
+    }
+    function resetInput() { moveLeft = false; moveRight = false; }
+    function bindHoldButton(el, direction) {
+        const start = (e) => {
+            e.preventDefault();
+            if (!isPlaying) return;
+            inputSource = direction;
+            if (direction === 'left') { moveLeft = true; moveRight = false; }
+            else { moveRight = true; moveLeft = false; }
+        };
+        const stop = (e) => { e.preventDefault(); if (inputSource === direction) { resetInput(); inputSource = null; } };
+        ['pointerdown','touchstart'].forEach(ev => el.addEventListener(ev, start, {passive:false}));
+        ['pointerup','pointercancel','pointerleave','touchend','touchcancel'].forEach(ev => el.addEventListener(ev, stop, {passive:false}));
+    }
+    bindHoldButton(document.getElementById('touch-left'), 'left');
+    bindHoldButton(document.getElementById('touch-right'), 'right');
+
+    window.addEventListener('keydown', (e) => {
+        if (!isPlaying) return;
+        if (['ArrowLeft','a','A'].includes(e.key)) { moveLeft = true; moveRight = false; e.preventDefault(); }
+        if (['ArrowRight','d','D'].includes(e.key)) { moveRight = true; moveLeft = false; e.preventDefault(); }
+    });
+    window.addEventListener('keyup', (e) => {
+        if (['ArrowLeft','ArrowRight','a','A','d','D'].includes(e.key)) resetInput();
+    });
+
+    btnSound.addEventListener('click', (e) => {
+        e.stopPropagation();
+        soundEnabled = !soundEnabled;
+        btnSound.innerText = soundEnabled ? '🔊' : '🔇';
+        if (soundEnabled) {
+            initAudio();
+            playTone(700, 'sine', .12, .04);
+            if (!storyScreen.classList.contains('hidden') || !startScreen.classList.contains('hidden')) startMenuMusic();
+        } else {
+            stopMenuMusic();
+        }
+    });
+
+
+    gameContainer.addEventListener('mousedown', (e) => { if(isPlaying) handleInput(e.clientX); });
+    gameContainer.addEventListener('mouseup', resetInput);
+    gameContainer.addEventListener('mouseleave', resetInput);
+    
+    gameContainer.addEventListener('touchstart', (e) => { 
+        if (e.target.tagName === 'BUTTON') return; 
+        if (isPlaying) {
+            handleInput(e.touches[0].clientX); 
+            e.preventDefault(); 
+        }
+    }, {passive: false});
+    
+    gameContainer.addEventListener('touchend', resetInput);
+
+    function pauseGame(byUser=true) {
+        if (!isPlaying) return;
+        isPlaying = false;
+        pausedByUser = byUser;
+        if (gameLoop) cancelAnimationFrame(gameLoop);
+        if (spawnLoop) clearInterval(spawnLoop);
+        resetInput();
+        if (byUser) pauseScreen.classList.remove('hidden');
+    }
+    function resumeFromPause() {
+        if (!pauseScreen.classList.contains('hidden')) pauseScreen.classList.add('hidden');
+        if (endScreen.classList.contains('hidden') && checkpointScreen.classList.contains('hidden')) {
+            isPlaying = true;
+            gameLoop = requestAnimationFrame(updateGame);
+            spawnLoop = setInterval(spawnItem, spawnRate);
+        }
+    }
+
+    function initGame() {
+        score = 0; vidasExtras = 0; filamentosParaVida = 0; currentFase = 1; combo = 0; pausedByUser = false; 
+        itemSpeed = 3; spawnRate = 800; roboPos = 50; moveSpeed = 4;
+        itemTypes.find(i => i.type === 'purga').weight = 15;
+        passed500 = false; passed1200 = false;
+        
+        scoreDisplay.innerText = score;
+        atualizarHUD();
+        atualizarVidasUI();
+        
+        robozinho.style.left = roboPos + '%'; toolhead.style.left = '50%';
+        document.getElementById('print-bed').className = '';
+        document.querySelectorAll('.falling-item').forEach(i => i.remove());
+        
+        startScreen.classList.add('hidden'); pauseScreen.classList.add('hidden'); 
+        endScreen.classList.add('hidden'); 
+        checkpointScreen.classList.add('hidden');
+        document.getElementById('recompensa-container').classList.add('hidden');
+        document.getElementById('derrota-container').classList.add('hidden');
+        document.getElementById('btn-restart').innerText = 'TENTE NOVAMENTE';
+        document.getElementById('btn-copy').innerText = 'COPIAR CUPOM';
+        atualizarHUD();
+        
+        isPlaying = true;
+        resetInput();
+        
+        if(gameLoop) cancelAnimationFrame(gameLoop);
+        gameLoop = requestAnimationFrame(updateGame);
+        if(spawnLoop) clearInterval(spawnLoop);
+        spawnLoop = setInterval(spawnItem, spawnRate);
+    }
+
+    function addCombo() {
+        combo++;
+        clearTimeout(comboTimer);
+        comboTimer = setTimeout(() => { combo = 0; comboBox.classList.remove('show'); }, 1500);
+        if (combo >= 2) {
+            comboNumber.innerText = 'x' + combo;
+            comboBox.classList.add('show');
+        }
+    }
+    function resetCombo() {
+        combo = 0;
+        clearTimeout(comboTimer);
+        comboBox.classList.remove('show');
+    }
+
+    function atualizarHUD() {
+        scoreDisplay.innerText = score;
+        let next = score < 500 ? 500 : score < 1200 ? 1200 : score < 2000 ? 2000 : null;
+        if (next) {
+            const previous = next === 500 ? 0 : next === 1200 ? 500 : 1200;
+            const pct = Math.max(0, Math.min(100, ((score - previous) / (next - previous)) * 100));
+            progressBar.style.width = pct + '%';
+            nextReward.innerText = `Próximo: ${next} pts • ${next === 500 ? '5%' : next === 1200 ? '10%' : '15%'} OFF`;
+        } else {
+            progressBar.style.width = '100%';
+            nextReward.innerText = '15% OFF desbloqueado!';
+        }
+    }
+
+    function showFeedback(message, good=true) {
+        feedback.innerText = message;
+        feedback.style.color = good ? '#00ffc8' : '#ff5577';
+        feedback.classList.remove('show');
+        void feedback.offsetWidth;
+        feedback.classList.add('show');
+        setTimeout(() => feedback.classList.remove('show'), 550);
+    }
+
+    function createParticles(x, y, count=7) {
+        for (let i=0; i<count; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = x + 'px';
+            p.style.top = y + 'px';
+            p.style.background = '#00ffc8';
+            p.style.setProperty('--dx', ((Math.random()-.5)*90) + 'px');
+            p.style.setProperty('--dy', ((Math.random()-.7)*80) + 'px');
+            gameContainer.appendChild(p);
+            setTimeout(() => p.remove(), 600);
+        }
+    }
+
+    function atualizarVidasUI(corAtual) {
+        for(let i = 1; i <= MAX_VIDAS; i++) {
+            let base = document.getElementById('life-' + i).querySelector('.mini-robo-base');
+            let fill = document.getElementById('fill-' + i);
+            
+            if (i <= vidasExtras) {
+                fill.style.clipPath = 'inset(0% 0 0 0)'; fill.style.setProperty('--vida-cor', '#00ffc8'); base.style.opacity = '1';
+            } else if (i === vidasExtras + 1) {
+                let porcentagemVazia = 100 - ((filamentosParaVida / META_FILAMENTOS) * 100);
+                fill.style.clipPath = 'inset(' + porcentagemVazia + '% 0 0 0)';
+                if(corAtual) fill.style.setProperty('--vida-cor', corAtual);
+                base.style.opacity = '0.7';
+            } else {
+                fill.style.clipPath = 'inset(100% 0 0 0)'; base.style.opacity = '0.3';
+            }
+        }
+    }
+
+    function updateGame() {
+        if (!isPlaying) return;
+        GAME_HEIGHT = gameContainer.clientHeight;
+        const responsiveMove = Math.max(1.8, moveSpeed * (gameContainer.clientWidth / 390));
+        if (moveLeft && roboPos > 8) roboPos -= responsiveMove;
+        else if (moveRight && roboPos < 92) roboPos += responsiveMove;
+        robozinho.style.left = roboPos + '%';
+
+        const roboRect = robozinho.getBoundingClientRect();
+        document.querySelectorAll('.falling-item').forEach(item => {
+            if (!isPlaying) return; // CORREÇÃO: Impede colisões múltiplas no momento da pausa
+            let currentTop = parseFloat(item.style.top);
+            currentTop += itemSpeed;
+            item.style.top = currentTop + 'px';
+            if (isColliding(roboRect, item.getBoundingClientRect())) {
+                handleCollision(item); item.remove();
+            } else if (currentTop > GAME_HEIGHT) { item.remove(); }
+        });
+        
+        if (isPlaying) {
+            gameLoop = requestAnimationFrame(updateGame);
+        }
+    }
+
+    function isColliding(rect1, rect2) {
+        return !(rect1.right < rect2.left || rect1.left > rect2.right || rect1.bottom < rect2.top || rect1.top > rect2.bottom);
+    }
+
+    function spawnItem() {
+        if (!isPlaying) return;
+        const totalWeight = itemTypes.reduce((acc, item) => acc + item.weight, 0);
+        let randomNum = Math.random() * totalWeight;
+        let selected = itemTypes[0];
+        for (const i of itemTypes) { if (randomNum < i.weight) { selected = i; break; } randomNum -= i.weight; }
+
+        const item = document.createElement('div');
+        item.classList.add('falling-item', selected.type);
+        item.dataset.points = selected.points;
+        item.dataset.color = selected.color;
+
+        const randomX = Math.floor(Math.random() * 80) + 10;
+        item.style.left = randomX + '%'; item.style.top = '80px';
+        toolhead.style.left = randomX + '%'; toolhead.style.transition = 'left 0.2s ease-out';
+        gameContainer.appendChild(item);
+    }
+
+    function handleCollision(itemElement) {
+        const pts = parseInt(itemElement.dataset.points);
+        const corItem = itemElement.dataset.color;
+
+        if (pts === -1) {
+            soundHit();
+            resetCombo();
+            gameContainer.classList.remove('shake'); void gameContainer.offsetWidth; gameContainer.classList.add('shake');
+            showFeedback('PURGA! - VIDA', false);
+            if (vidasExtras > 0) {
+                vidasExtras--; filamentosParaVida = 0; atualizarVidasUI();
+                const parts = robozinho.querySelectorAll('.robo-head, .robo-torso, .robo-arm, .robo-leg');
+                parts.forEach(p => p.style.backgroundColor = '#ff4444');
+                setTimeout(() => { if(isPlaying) parts.forEach(p => p.style.backgroundColor = '#fff'); }, 200);
+            } else {
+                loseGame();
+            }
+        } else {
+            soundCollect();
+            const r = itemElement.getBoundingClientRect();
+            const gr = gameContainer.getBoundingClientRect();
+            createParticles(r.left - gr.left, r.top - gr.top, 6);
+            showFeedback('+' + pts + ' PTS');
+            score += pts;
+            addCombo();
+            if (combo >= 5) {
+                score += 10;
+                showFeedback('+10 BÔNUS COMBO!');
+            }
+            atualizarHUD(); 
+            
+            if (vidasExtras < MAX_VIDAS) {
+                filamentosParaVida++;
+                if (filamentosParaVida >= META_FILAMENTOS) { vidasExtras++; filamentosParaVida = 0; soundLifeUp(); }
+                atualizarVidasUI(corItem); 
+            }
+            
+            checkCheckpoints();
+        }
+    }
+
+    function checkCheckpoints() {
+        if (score >= 2000) {
+            winGame('15%', 'MANE15OF');
+        } else if (score >= 1200 && !passed1200) {
+            passed1200 = true;
+            pauseForDecision(1200, '10%', 'MANE10OF');
+        } else if (score >= 500 && !passed500) {
+            passed500 = true;
+            pauseForDecision(500, '5%', 'MANE05OF');
+        }
+    }
+
+    function pauseForDecision(pontos, desconto, codigo) {
+        isPlaying = false;
+        if(gameLoop) cancelAnimationFrame(gameLoop);
+        if(spawnLoop) clearInterval(spawnLoop);
+        soundCheckpoint();
+
+        currentDiscountOffer = desconto;
+        currentCodeOffer = codigo;
+
+        document.getElementById('checkpoint-score').innerText = pontos;
+        document.getElementById('checkpoint-discount').innerText = desconto + ' OFF';
+        
+        const warningBox = document.getElementById('checkpoint-warning');
+        if (pontos === 500) {
+            warningBox.innerHTML = "⚠️ <strong>RISCO:</strong> Se continuar, a mesa ficará <strong>MUITO QUENTE</strong>. O Robô ficará mais lento, mas você poderá buscar <strong>10% OFF</strong>.";
+        } else if (pontos === 1200) {
+            warningBox.innerHTML = "⚠️ <strong>ALTO RISCO:</strong> A mesa ficará <strong>FRIA</strong>! O Robô ficará mais rápido, mas haverá muito mais purgas. Chegue a <strong>2.000 pts</strong> para 15% OFF.";
+        }
+
+        checkpointScreen.classList.remove('hidden');
+    }
+
+    function resumeGame() {
+        document.querySelectorAll('.falling-item').forEach(i => i.remove());
+        resetInput(); 
+        
+        if (score >= 1200) {
+            changeFase(3, 'MESA FRIA! Mais Purga!', 'mesa-fria'); moveSpeed = 6; itemSpeed = 5; spawnRate = 500;
+            itemTypes.find(i => i.type === 'purga').weight = 40; 
+        } else if (score >= 500) {
+            changeFase(2, 'MESA QUENTE! Vel. Reduzida', 'mesa-quente'); moveSpeed = 3; itemSpeed = 4; spawnRate = 700;
+            itemTypes.find(i => i.type === 'purga').weight = 15;
+        }
+        
+        // Pequeno atraso para garantir que a tela limpou antes de religar o motor do jogo
+        setTimeout(() => {
+            isPlaying = true;
+            if(gameLoop) cancelAnimationFrame(gameLoop);
+            gameLoop = requestAnimationFrame(updateGame);
+            if(spawnLoop) clearInterval(spawnLoop);
+            spawnLoop = setInterval(spawnItem, spawnRate);
+        }, 100);
+    }
+
+    function changeFase(newFase, msg, classToApply) {
+        currentFase = newFase;
+        const bed = document.getElementById('print-bed');
+        bed.className = ''; bed.classList.add(classToApply);
+        
+        avisoFase.innerText = msg; avisoFase.style.color = (classToApply === 'mesa-fria') ? '#33ccff' : '#ff3333';
+        avisoFase.style.opacity = 1; setTimeout(() => { avisoFase.style.opacity = 0; }, 3000);
+        soundPhase();
+    }
+
+    function increaseDifficulty(newSpawnRate) { if(spawnLoop) clearInterval(spawnLoop); spawnRate = newSpawnRate; }
+
+
+    document.getElementById('btn-copy').addEventListener('click', async () => {
+        const code = document.getElementById('codigo-cupom').textContent.trim();
+        let copied = false;
+
+        // Modern browsers / HTTPS / localhost
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(code);
+                copied = true;
+            }
+        } catch (e) {}
+
+        // Fallback for celular, arquivo HTML local e navegadores que bloqueiam Clipboard API
+        if (!copied) {
+            try {
+                const temp = document.createElement('textarea');
+                temp.value = code;
+                temp.setAttribute('readonly', '');
+                temp.style.position = 'fixed';
+                temp.style.left = '-9999px';
+                temp.style.top = '0';
+                document.body.appendChild(temp);
+                temp.focus();
+                temp.select();
+                temp.setSelectionRange(0, temp.value.length);
+                copied = document.execCommand('copy');
+                temp.remove();
+            } catch (e) {}
+        }
+
+        const btn = document.getElementById('btn-copy');
+        if (copied) {
+            btn.innerText = 'COPIADO ✓';
+            showFeedback('CUPOM COPIADO!');
+            setTimeout(() => btn.innerText = 'COPIAR CUPOM', 1400);
+        } else {
+            btn.innerText = 'TOQUE E SEGURE O CÓDIGO';
+            showFeedback('Código: ' + code);
+            setTimeout(() => btn.innerText = 'COPIAR CUPOM', 2200);
+        }
+    });
+
+    function winGame(desconto, codigo) {
+        isPlaying = false; 
+        if(gameLoop) cancelAnimationFrame(gameLoop); 
+        if(spawnLoop) clearInterval(spawnLoop);
+        
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('end-title').innerText = "IMPRESSÃO CONCLUÍDA!";
+        document.getElementById('end-title').style.color = "#00ffc8";
+        
+        document.getElementById('desconto-valor').innerText = desconto + ' OFF';
+        document.getElementById('codigo-cupom').innerText = codigo;
+        
+        document.getElementById('recompensa-container').classList.remove('hidden');
+        endScreen.classList.remove('hidden');
+    }
+
+    function loseGame() {
+        isPlaying = false; 
+        if(gameLoop) cancelAnimationFrame(gameLoop); 
+        if(spawnLoop) clearInterval(spawnLoop);
+        
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('end-title').innerText = "FALHA NA IMPRESSÃO";
+        document.getElementById('end-title').style.color = "#ff3333";
+        
+        document.getElementById('derrota-container').classList.remove('hidden');
+        document.getElementById('btn-restart').innerText = "TENTE NOVAMENTE";
+        
+        endScreen.classList.remove('hidden');
+    }
+
+
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && isPlaying) {
+            pauseGame(false);
+        }
+    });
+
+
+    let swipeStartX = null;
+    gameContainer.addEventListener('touchstart', (e) => {
+        if (!isPlaying || e.target.tagName === 'BUTTON') return;
+        swipeStartX = e.touches[0].clientX;
+    }, {passive:true});
+    gameContainer.addEventListener('touchmove', (e) => {
+        if (!isPlaying || swipeStartX === null || e.target.tagName === 'BUTTON') return;
+        const dx = e.touches[0].clientX - swipeStartX;
+        if (Math.abs(dx) > 8) {
+            moveLeft = dx < 0;
+            moveRight = dx > 0;
+        }
+        e.preventDefault();
+    }, {passive:false});
+    gameContainer.addEventListener('touchend', () => { swipeStartX = null; resetInput(); }, {passive:true});
+
+
+
+    gameContainer.addEventListener('click', (e) => {
+        if (!isPlaying || e.target.tagName === 'BUTTON') return;
+        const rect = gameContainer.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        if (x < rect.width * .45) {
+            moveLeft = true; moveRight = false;
+            setTimeout(() => { if (!inputSource) resetInput(); }, 130);
+        } else if (x > rect.width * .55) {
+            moveRight = true; moveLeft = false;
+            setTimeout(() => { if (!inputSource) resetInput(); }, 130);
+        }
+    });
+
+
+</script>
+</body>
+</html>
